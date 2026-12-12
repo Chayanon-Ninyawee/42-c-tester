@@ -30,11 +30,13 @@ ______________________________________________________________________
   - [Variables](#variables)
   - [Helper Functions](#helper-functions)
   - [Includes](#includes)
+  - [Per-Test Compiler Flags](#per-test-compiler-flags)
 - [Malloc Testing](#malloc-testing)
   - [Malloc Count](#malloc-count)
   - [Malloc Size](#malloc-size)
 - [Simulating Malloc Failures](#simulating-malloc-failures)
 - [AddressSanitizer](#addresssanitizer)
+- [Timeout](#timeout)
 - [Debug Mode](#debug-mode)
 - [Test Lifecycle](#test-lifecycle)
 - [Examples](#examples)
@@ -49,6 +51,7 @@ ______________________________________________________________________
   - [Project Includes](#project-includes)
   - [Compiler Flags](#compiler-flags)
   - [Libraries](#libraries)
+  - [Sharing Tests Between Projects](#sharing-tests-between-projects)
 - [Current Limitations](#current-limitations)
   - [Function Pointers](#function-pointers)
   - [C Type Compatibility](#c-type-compatibility)
@@ -58,6 +61,7 @@ ______________________________________________________________________
     - [`c.code()`](#ccode)
     - [`c.include()`](#cinclude)
     - [`c.function()`](#cfunction)
+    - [`c.cflag()`](#ccflag)
   - [`CCode`](#ccode)
   - [`CCodeBuilder`](#ccodebuilder)
   - [Return Value](#return-value)
@@ -639,6 +643,23 @@ Includes are inserted into the generated C program.
 
 ______________________________________________________________________
 
+## Per-Test Compiler Flags
+
+Extra compiler flags for a single test can be added with `cflag()`:
+
+```python
+test = (
+    c.cflag("-DBUFFER_SIZE=1")
+    .code("""
+        ...
+    """)
+)
+```
+
+They are appended after the project's `TestConfig.cflags`, which makes it possible to compile the same project with different settings, such as a different `BUFFER_SIZE` for each test.
+
+______________________________________________________________________
+
 # Malloc Testing
 
 The framework can intercept `malloc()` calls made by the generated test program.
@@ -761,6 +782,14 @@ For example, a test that forgets to free an allocated list will produce an Addre
 This is particularly useful for list functions and allocation-failure tests where ownership can become complicated.
 
 A test is considered an error if AddressSanitizer reports a runtime memory error.
+
+______________________________________________________________________
+
+# Timeout
+
+A generated test program that runs for more than 10 seconds is stopped and reported as an error. This prevents an infinite loop in the tested code from hanging the whole test run.
+
+Test programs run with standard input connected to `/dev/null`. Tests that read from standard input should replace file descriptor `0` themselves, for example with a pipe.
 
 ______________________________________________________________________
 
@@ -1203,6 +1232,26 @@ The resulting test command links the generated test program against the specifie
 
 ______________________________________________________________________
 
+## Sharing Tests Between Projects
+
+By default, tests are loaded from `projects/<name>/tests`. A project can load them from another project's directory with `test_dir`:
+
+```python
+Project(
+    name="get_next_line_bonus",
+    build=...,
+    test_dir="get_next_line",
+    tests=[
+        "read_file",
+        "multiple_fd",
+    ],
+)
+```
+
+This is how the `get_next_line` bonus reuses all the mandatory tests while compiling the `_bonus` sources.
+
+______________________________________________________________________
+
 # Current Limitations
 
 ## Function Pointers
@@ -1305,6 +1354,12 @@ test = (
         ...
     """)
 )
+```
+
+### `c.cflag()`
+
+```python
+test = c.cflag("-DBUFFER_SIZE=42")
 ```
 
 ______________________________________________________________________

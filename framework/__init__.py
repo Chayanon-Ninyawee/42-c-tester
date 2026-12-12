@@ -8,4 +8,5 @@ from .project import (
     Project,
     TestConfig,
 )
+from .result import AssertionFailure
 from .runner import TestSuite

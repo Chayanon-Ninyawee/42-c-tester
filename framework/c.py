@@ -12,6 +12,8 @@ MALLOC_STRIKE_SOURCE = MALLOC_STRIKE_DIR / "malloc_strike.c"
 
 PROTOCOL_FD = 39
 
+TEST_TIMEOUT = 10
+
 
 def c_bytes(data: bytes) -> str:
     return ", ".join(f"0x{byte:02x}" for byte in data)
@@ -256,11 +258,13 @@ class CCode:
         source,
         includes,
         functions,
+        cflags=None,
     ):
         self.context = context
         self.source = textwrap.dedent(source).strip()
         self.includes = list(includes)
         self.functions = [textwrap.dedent(function).strip() for function in functions]
+        self.cflags = list(cflags or [])
 
         self.executed = False
 
@@ -593,10 +597,12 @@ class CCodeBuilder:
         context,
         includes=None,
         functions=None,
+        cflags=None,
     ):
         self.context = context
         self.includes = list(includes or [])
         self.functions = list(functions or [])
+        self.cflags = list(cflags or [])
 
     def include(self, *headers):
         for header in headers:
@@ -621,12 +627,25 @@ class CCodeBuilder:
 
         return self
 
+    def cflag(self, *flags):
+        for flag in flags:
+            if not isinstance(flag, str):
+                raise TypeError("compiler flag must be a string")
+
+            if not flag:
+                raise ValueError("compiler flag cannot be empty")
+
+            self.cflags.append(flag)
+
+        return self
+
     def code(self, source):
         return CCode(
             self.context,
             source,
             list(self.includes),
             list(self.functions),
+            list(self.cflags),
         )
 
 
@@ -814,6 +833,9 @@ class CContext:
             functions=[source],
         )
 
+    def cflag(self, *flags):
+        return CCodeBuilder(self).cflag(*flags)
+
     def code(self, source):
         return CCodeBuilder(self).code(source)
 
@@ -881,6 +903,7 @@ class CContext:
                 )
 
             command.extend(self.project.test.cflags)
+            command.extend(test.cflags)
 
             command.extend(
                 [
@@ -969,11 +992,18 @@ class CContext:
                     cwd=self.project_dir,
                 )
             else:
-                result = subprocess.run(
-                    [str(executable)],
-                    cwd=self.project_dir,
-                    capture_output=True,
-                )
+                try:
+                    result = subprocess.run(
+                        [str(executable)],
+                        cwd=self.project_dir,
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        timeout=TEST_TIMEOUT,
+                    )
+                except subprocess.TimeoutExpired:
+                    raise RuntimeError(
+                        f"C test timed out after {TEST_TIMEOUT} seconds"
+                    ) from None
 
             if result.returncode < 0:
                 raise RuntimeError("C test crashed " f"(signal {-result.returncode})")

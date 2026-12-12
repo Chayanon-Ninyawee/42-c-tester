@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 from pathlib import Path
 
 from .builder import BuildError, create_builder
@@ -150,6 +151,12 @@ def load_test(test_file: Path):
 
     module = importlib.util.module_from_spec(spec)
 
+    # Lets tests import helper modules that live next to them
+    test_dir = str(test_file.parent)
+
+    if test_dir not in sys.path:
+        sys.path.insert(0, test_dir)
+
     spec.loader.exec_module(module)
 
     return module
@@ -158,7 +165,9 @@ def load_test(test_file: Path):
 def find_test_files(
     project,
 ):
-    test_dir = get_framework_dir() / "projects" / project.name / "tests"
+    test_dir = (
+        get_framework_dir() / "projects" / (project.test_dir or project.name) / "tests"
+    )
 
     if not test_dir.exists():
         return []
