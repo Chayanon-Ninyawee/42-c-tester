@@ -36,6 +36,7 @@ ______________________________________________________________________
   - [Malloc Size](#malloc-size)
 - [Simulating Malloc Failures](#simulating-malloc-failures)
 - [AddressSanitizer](#addresssanitizer)
+- [Parallel Execution](#parallel-execution)
 - [Timeout](#timeout)
 - [Debug Mode](#debug-mode)
 - [Test Lifecycle](#test-lifecycle)
@@ -782,6 +783,23 @@ For example, a test that forgets to free an allocated list will produce an Addre
 This is particularly useful for list functions and allocation-failure tests where ownership can become complicated.
 
 A test is considered an error if AddressSanitizer reports a runtime memory error.
+
+______________________________________________________________________
+
+# Parallel Execution
+
+Test cases run in parallel, one per CPU by default. Results are still printed in the order the cases are defined.
+
+The number of cases running at the same time can be set with `-j`/`--jobs`:
+
+```text
+tester.py get_next_line -j 4
+tester.py get_next_line -j 1
+```
+
+`-j 1` runs the cases one after another. Debug mode always runs sequentially so that the output of different tests does not interleave.
+
+Because cases run concurrently, a test case must not depend on Python state shared with other cases.
 
 ______________________________________________________________________
 

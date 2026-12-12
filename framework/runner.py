@@ -1,5 +1,6 @@
 import importlib.util
 import sys
+from concurrent.futures import Executor, Future, ThreadPoolExecutor
 from pathlib import Path
 
 from .builder import BuildError, create_builder
@@ -28,78 +29,100 @@ class TestSuite:
 
         return decorator
 
+    def submit(
+        self,
+        context: CContext,
+        executor: Executor,
+    ) -> list[Future]:
+        return [
+            executor.submit(self._run_case, context, name, function)
+            for name, function in self.tests
+        ]
+
     def run(
         self,
         context: CContext,
         results: TestResults,
+        futures: list[Future] | None = None,
     ):
+        """Prints the results in order. Without futures, runs each case here."""
+
         print()
         print(color(self.name, Color.BOLD, Color.CYAN))
 
-        for name, function in self.tests:
+        for index, (name, function) in enumerate(self.tests):
+            if futures is None:
+                if context.debug:
+                    print("\n")
+                    print(color(f"[DEBUG] {name}", Color.CYAN))
+
+                result = self._run_case(context, name, function)
+            else:
+                result = futures[index].result()
+
+            self._print_result(context, result)
+            results.add(result)
+
+    @staticmethod
+    def _run_case(context, name, function) -> TestResult:
+        try:
+            function(context)
+
+        except AssertionFailure as error:
+            return TestResult(
+                name=name,
+                status=TestStatus.FAIL,
+                message=str(error),
+            )
+
+        except UnexpectedResult as error:
+            return TestResult(
+                name=name,
+                status=TestStatus.UNEXPECTED,
+                message=str(error),
+            )
+
+        except Exception as error:
+            return TestResult(
+                name=name,
+                status=TestStatus.ERROR,
+                message=str(error),
+            )
+
+        return TestResult(
+            name=name,
+            status=TestStatus.PASS,
+        )
+
+    @staticmethod
+    def _print_result(context, result: TestResult):
+        name = result.name
+
+        if result.status == TestStatus.PASS:
             if context.debug:
-                print("\n")
-                print(color(f"[DEBUG] {name}", Color.CYAN))
+                print(f"  {color('[PASS]', Color.GREEN)}")
+            else:
+                print(f"  {color('[PASS]', Color.GREEN)} " f"{name}")
 
-            try:
-                function(context)
+        elif result.status == TestStatus.FAIL:
+            if context.debug:
+                print(f"  {color('[FAIL]', Color.RED)}")
+            else:
+                print(f"  {color('[FAIL]', Color.RED)} " f"{name}")
 
-                if context.debug:
-                    print(f"  {color('[PASS]', Color.GREEN)}")
-                else:
-                    print(f"  {color('[PASS]', Color.GREEN)} " f"{name}")
+            for line in result.message.splitlines():
+                print(f"         {color(line, Color.RED)}")
 
-                results.add(
-                    TestResult(
-                        name=name,
-                        status=TestStatus.PASS,
-                    )
-                )
+        elif result.status == TestStatus.UNEXPECTED:
+            print(f"  {color('[UNEXPECTED]', Color.YELLOW)} " f"{name}")
 
-            except AssertionFailure as error:
-                if context.debug:
-                    print(f"  {color('[FAIL]', Color.RED)}")
-                else:
-                    print(f"  {color('[FAIL]', Color.RED)} " f"{name}")
+            for line in result.message.splitlines():
+                print(f"         {color(line, Color.YELLOW)}")
 
-                for line in str(error).splitlines():
-                    print(f"         {color(line, Color.RED)}")
-
-                results.add(
-                    TestResult(
-                        name=name,
-                        status=TestStatus.FAIL,
-                        message=str(error),
-                    )
-                )
-
-            except UnexpectedResult as error:
-                print(f"  {color('[UNEXPECTED]', Color.YELLOW)} " f"{name}")
-
-                for line in str(error).splitlines():
-                    print(f"         {color(line, Color.YELLOW)}")
-
-                results.add(
-                    TestResult(
-                        name=name,
-                        status=TestStatus.UNEXPECTED,
-                        message=str(error),
-                    )
-                )
-
-            except Exception as error:
-                if context.debug:
-                    print(f"  {color('[ERROR]', Color.MAGENTA)} " f"{error}")
-                else:
-                    print(f"  {color('[ERROR]', Color.MAGENTA)} " f"{name}: {error}")
-
-                results.add(
-                    TestResult(
-                        name=name,
-                        status=TestStatus.ERROR,
-                        message=str(error),
-                    )
-                )
+        elif context.debug:
+            print(f"  {color('[ERROR]', Color.MAGENTA)} " f"{result.message}")
+        else:
+            print(f"  {color('[ERROR]', Color.MAGENTA)} " f"{name}: {result.message}")
 
 
 def get_framework_dir():
@@ -194,6 +217,7 @@ def run_project(
     project_dir: Path,
     selected_tests: list[str],
     debug: bool = False,
+    jobs: int = 1,
 ):
     project = load_project(project_name)
 
@@ -346,6 +370,8 @@ def run_project(
 
     results = TestResults()
 
+    suites = []
+
     for test_file in test_files:
         module = load_test(test_file)
 
@@ -358,10 +384,30 @@ def run_project(
             )
             continue
 
-        module.suite.run(
-            context,
-            results,
-        )
+        suites.append(module.suite)
+
+    # Debug output is printed while a test runs, so it stays sequential
+    if debug or jobs <= 1:
+        for suite in suites:
+            suite.run(
+                context,
+                results,
+            )
+    else:
+        executor = ThreadPoolExecutor(max_workers=jobs)
+
+        try:
+            # Every case is queued up front; results print in order
+            futures = [suite.submit(context, executor) for suite in suites]
+
+            for suite, suite_futures in zip(suites, futures):
+                suite.run(
+                    context,
+                    results,
+                    suite_futures,
+                )
+        finally:
+            executor.shutdown(cancel_futures=True)
 
     # --------------------------------------------------------
     # Summary
