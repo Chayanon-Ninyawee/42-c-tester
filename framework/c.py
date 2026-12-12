@@ -285,6 +285,8 @@ class CCode:
         self._assertions = []
         self._malloc_assertions = []
 
+        self._manual_failures = []
+
         self.failures = []
         self.reference_failures = []
 
@@ -399,6 +401,20 @@ class CCode:
 
         return self
 
+    def fail(self, message):
+        """Records a failure found by the test itself, reported by the next
+        assert_now(). Can be called after the test has run."""
+
+        if not isinstance(message, str):
+            raise TypeError("failure message must be a string")
+
+        if not message:
+            raise ValueError("failure message cannot be empty")
+
+        self._manual_failures.append(message)
+
+        return self
+
     def _require_configure(self):
         if self.executed:
             raise RuntimeError("cannot configure C code after it has been executed")
@@ -408,7 +424,7 @@ class CCode:
             self.run()
 
     def _run_assertions(self):
-        self.failures = []
+        self.failures = list(self._manual_failures)
         self.reference_failures = []
 
         for assertion in self._assertions:
@@ -881,6 +897,30 @@ class CContext:
 
             harness.write_text(source)
 
+            if self.debug:
+                print()
+                print(
+                    color(
+                        "  ──────────────────── C CODE " "────────────────────",
+                        Color.YELLOW,
+                    )
+                )
+
+                for line in source.splitlines():
+                    print(
+                        color(
+                            "  " + line,
+                            Color.YELLOW,
+                        )
+                    )
+
+                print(
+                    color(
+                        "  ────────────────────────────────────────────────",
+                        Color.YELLOW,
+                    )
+                )
+
             command = [
                 "cc",
                 "-g",
@@ -961,30 +1001,6 @@ class CContext:
                     )
 
                 raise RuntimeError("test compilation failed:\n\n" + result.stderr)
-
-            if self.debug:
-                print()
-                print(
-                    color(
-                        "  ──────────────────── C CODE " "────────────────────",
-                        Color.YELLOW,
-                    )
-                )
-
-                for line in source.splitlines():
-                    print(
-                        color(
-                            "  " + line,
-                            Color.YELLOW,
-                        )
-                    )
-
-                print(
-                    color(
-                        "  ────────────────────────────────────────────────",
-                        Color.YELLOW,
-                    )
-                )
 
             if self.debug:
                 result = run_debug_process(

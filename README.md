@@ -26,6 +26,7 @@ ______________________________________________________________________
   - [`equals()`](#equals)
   - [`reference()`](#reference)
   - [`assert_now()`](#assert_now)
+  - [`fail()`](#fail)
 - [Test-Owned C Code](#test-owned-c-code)
   - [Variables](#variables)
   - [Helper Functions](#helper-functions)
@@ -526,6 +527,25 @@ test.return_value().equals(0)
 
 test.assert_now()
 ```
+
+______________________________________________________________________
+
+## `fail()`
+
+Some checks depend on the result itself, so they cannot be set up before the test runs. The test can inspect the results and report its own failures with `fail()`, then call `assert_now()` again:
+
+```python
+test.assert_now()
+
+count = int(test.values["count"])
+
+if count > 3:
+    test.fail(f"Too many lines: {count}")
+
+test.assert_now()
+```
+
+`fail()` can be called after the test has run. The failure is reported by the next `assert_now()` together with any other failing assertion.
 
 ______________________________________________________________________
 

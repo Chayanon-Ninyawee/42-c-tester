@@ -39,6 +39,7 @@ project = Project(
         "multiple_files",
         "invalid_fd",
         "malloc_fail",
+        "get_next_line",
         "multiple_fd",
     ],
 )

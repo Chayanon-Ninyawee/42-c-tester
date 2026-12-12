@@ -1,4 +1,4 @@
-from framework import AssertionFailure, TestSuite, c_bytes
+from framework import TestSuite, c_bytes
 from gnl_helpers import OPEN_CONTENT, split_lines
 
 suite = TestSuite("malloc fail")
@@ -77,22 +77,24 @@ def read_until_null(c, content, buffer_size, fail_at):
         count = int(test.values["count"])
 
         if count > len(expected):
-            raise AssertionFailure(
+            test.fail(
                 f"Too many lines returned when malloc #{fail_at} fails\n"
                 f"Expected: at most {len(expected)}\n"
                 f"Actual:   {count}"
             )
 
-        for i in range(count):
+        for i in range(min(count, len(expected))):
             actual = test.buffers[f"line_{i}"]
 
             if actual != expected[i]:
-                raise AssertionFailure(
+                test.fail(
                     f"Call {i + 1} returned the wrong line "
                     f"when malloc #{fail_at} fails\n"
                     f"Expected: {expected[i]!r}\n"
                     f"Actual:   {actual!r}"
                 )
+
+        test.assert_now()
 
     return test.malloc.actual_count
 
