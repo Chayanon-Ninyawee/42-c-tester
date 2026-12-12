@@ -1,4 +1,5 @@
 import importlib.util
+import resource
 import sys
 from concurrent.futures import Executor, Future, ThreadPoolExecutor
 from pathlib import Path
@@ -15,6 +16,17 @@ from .result import (
     TestStatus,
     UnexpectedResult,
 )
+
+# Test programs inherit this stack limit, so a large stack array crashes the
+# same way it would with the usual 8 MiB default on Linux and macOS
+TEST_STACK_LIMIT = 8 * 1024 * 1024
+
+
+def limit_stack():
+    soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+
+    if soft == resource.RLIM_INFINITY or soft > TEST_STACK_LIMIT:
+        resource.setrlimit(resource.RLIMIT_STACK, (TEST_STACK_LIMIT, hard))
 
 
 class TestSuite:
@@ -361,6 +373,8 @@ def run_project(
             )
         )
         return
+
+    limit_stack()
 
     context = CContext(
         project,

@@ -807,6 +807,8 @@ ______________________________________________________________________
 
 A generated test program that runs for more than 10 seconds is stopped and reported as an error. This prevents an infinite loop in the tested code from hanging the whole test run.
 
+Test programs run with an 8 MiB stack limit, the usual default on Linux and macOS, even if the machine running the tester allows more. A function that puts a very large array on the stack crashes the same way it would on a standard setup.
+
 Test programs run with standard input connected to `/dev/null`. Tests that read from standard input should replace file descriptor `0` themselves, for example with a pipe.
 
 ______________________________________________________________________
