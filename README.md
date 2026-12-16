@@ -54,6 +54,8 @@ ______________________________________________________________________
   - [Compiler Flags](#compiler-flags)
   - [Libraries](#libraries)
   - [Sharing Tests Between Projects](#sharing-tests-between-projects)
+  - [Shared Suites](#shared-suites)
+  - [Notes](#notes)
 - [Current Limitations](#current-limitations)
   - [Function Pointers](#function-pointers)
   - [C Type Compatibility](#c-type-compatibility)
@@ -1288,7 +1290,15 @@ Project(
 )
 ```
 
-This is how the `get_next_line` bonus reuses all the mandatory tests while compiling the `_bonus` sources.
+This is how the `get_next_line` bonus reuses all the mandatory tests while compiling the `_bonus` sources. `ft_printf_bonus` does the same with the `ft_printf` tests, after `make bonus`.
+
+## Shared Suites
+
+`framework/suites.py` has the suites that are the same for every project: `makefile_suite("push_swap")` checks the file built by the Makefile, and `readme_suite()` checks the required parts of the `README.md`. A test file only has to define `suite` with them.
+
+## Notes
+
+A test case can return a string. It is displayed next to the name when the test passes, for example the number of operations of `push_swap`.
 
 ______________________________________________________________________
 

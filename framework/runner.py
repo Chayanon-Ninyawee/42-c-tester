@@ -78,7 +78,7 @@ class TestSuite:
     @staticmethod
     def _run_case(context, name, function) -> TestResult:
         try:
-            function(context)
+            note = function(context)
 
         except AssertionFailure as error:
             return TestResult(
@@ -104,6 +104,8 @@ class TestSuite:
         return TestResult(
             name=name,
             status=TestStatus.PASS,
+            # A case can return a string to show next to its name
+            message=note if isinstance(note, str) else "",
         )
 
     @staticmethod
@@ -111,10 +113,12 @@ class TestSuite:
         name = result.name
 
         if result.status == TestStatus.PASS:
+            note = color(f" ({result.message})", Color.CYAN) if result.message else ""
+
             if context.debug:
-                print(f"  {color('[PASS]', Color.GREEN)}")
+                print(f"  {color('[PASS]', Color.GREEN)}{note}")
             else:
-                print(f"  {color('[PASS]', Color.GREEN)} " f"{name}")
+                print(f"  {color('[PASS]', Color.GREEN)} " f"{name}{note}")
 
         elif result.status == TestStatus.FAIL:
             if context.debug:
